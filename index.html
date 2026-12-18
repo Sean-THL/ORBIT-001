@@ -1,5 +1,83 @@
-<!doctype html><html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>ORBITS 001</title><style>*{box-sizing:border-box}body{margin:0;background:#08111e;color:#dce8f5;font:14px system-ui}header{padding:20px 28px;border-bottom:1px solid #26384b;display:flex;justify-content:space-between;align-items:center}h1{font-size:22px;letter-spacing:4px;margin:0}small{color:#8fa7bb}main{display:grid;grid-template-columns:1fr 260px;gap:16px;padding:16px}canvas{width:100%;height:70vh;background:#0b1726;border:1px solid #26384b;border-radius:10px}aside{padding:16px;border:1px solid #26384b;border-radius:10px}label{display:block;margin:20px 0 8px}input{width:100%;accent-color:#42d7cf}button{background:#18394a;color:#e4f6ff;border:1px solid #35586c;padding:10px;border-radius:6px;cursor:pointer}strong{font-size:24px;display:block;margin-top:6px}p{line-height:1.6;color:#91a8bc}@media(max-width:700px){main{grid-template-columns:1fr}canvas{height:55vh}}</style><header><div><h1>ORBITS / 001</h1><small>URBAN AIRSPACE · EXPERIMENTAL SIMULATOR</small></div><small>V0.1 / SYNTHETIC CITY</small></header><main><canvas id=c></canvas><aside><small>LIVE TELEMETRY</small><label>Aircraft</label><strong id=active>20</strong><input id=n type=range min=2 max=100 value=20><label>Speed multiplier</label><input id=s type=range min=1 max=5 value=2><label><input style="width:auto" type=checkbox id=avoid checked> Local separation heuristic</label><label>Completed missions</label><strong id=complete>0</strong><label>Separation violations (pair entries)</label><strong id=conflicts>0</strong><br><button id=pause>Pause</button> <button id=reset>Reset</button><p>Aircraft travel between four hubs on an abstract flight layer above the buildings. Red indicates separation violations. This is a point-mass prototype, not a validated flight controller.</p></aside></main><script>
-const c=document.querySelector('#c'),x=c.getContext('2d'),$=id=>document.getElementById(id);let agents=[],buildings=[],done=0,hits=0,previous=new Set(),paused=false,last=0;const hubs=[[65,65],[735,65],[735,435],[65,435]],W=800,H=500;let seed=8;function rand(){seed=(1664525*seed+1013904223)>>>0;return seed/4294967296}for(let i=0;i<7;i++)for(let j=0;j<4;j++)buildings.push([115+i*85,95+j*80,38+rand()*25,36+rand()*20,12+rand()*38]);function spawn(i){let a=Math.floor(rand()*4),b=(a+1+Math.floor(rand()*3))%4;return {id:i,p:[hubs[a][0]+(rand()-.5)*30,hubs[a][1]+(rand()-.5)*30],g:hubs[b],trail:[],bad:false}}function reset(){seed=17;agents=Array.from({length:+$('n').value},(_,i)=>spawn(i));done=hits=0;previous.clear()}reset();$('n').oninput=reset;$('reset').onclick=reset;$('pause').onclick=()=>{paused=!paused;$('pause').textContent=paused?'Resume':'Pause'};function step(dt){const v=agents.map(a=>{let dx=a.g[0]-a.p[0],dy=a.g[1]-a.p[1],d=Math.hypot(dx,dy)||1;return [dx/d*42,dy/d*42]});let now=new Set();agents.forEach(a=>a.bad=false);for(let i=0;i<agents.length;i++)for(let j=i+1;j<agents.length;j++){let a=agents[i],b=agents[j],dx=a.p[0]-b.p[0],dy=a.p[1]-b.p[1],d=Math.hypot(dx,dy);if(d<12){let k=i+':'+j;now.add(k);if(!previous.has(k))hits++;a.bad=b.bad=true}if($('avoid').checked&&d<35){let f=(35-d)*2/(d||1);v[i][0]+=dx*f;v[i][1]+=dy*f;v[j][0]-=dx*f;v[j][1]-=dy*f}}previous=now;agents.forEach((a,i)=>{let speed=Math.hypot(...v[i]),k=Math.min(1,65/(speed||1));a.p[0]=Math.max(12,Math.min(W-12,a.p[0]+v[i][0]*dt*k));a.p[1]=Math.max(12,Math.min(H-12,a.p[1]+v[i][1]*dt*k));a.trail.push([...a.p]);if(a.trail.length>35)a.trail.shift();if(Math.hypot(a.p[0]-a.g[0],a.p[1]-a.g[1])<9){agents[i]=spawn(i);done++;}});}
-function draw(){let w=c.clientWidth,h=c.clientHeight,d=devicePixelRatio||1;if(c.width!==Math.round(w*d)||c.height!==Math.round(h*d)){c.width=Math.round(w*d);c.height=Math.round(h*d)}x.setTransform(c.width/W,0,0,c.height/H,0,0);x.fillStyle='#0b1726';x.fillRect(0,0,W,H);x.strokeStyle='#182b3b';for(let i=0;i<W;i+=25){x.beginPath();x.moveTo(i,0);x.lineTo(i,H);x.stroke()}for(let i=0;i<H;i+=25){x.beginPath();x.moveTo(0,i);x.lineTo(W,i);x.stroke()}for(const [a,b,w,h,z] of buildings){x.fillStyle='#142839';x.fillRect(a,b,w,h);x.fillStyle='#223d50';x.fillRect(a+z*.19,b-z*.19,w,h);x.strokeStyle='#39566a';x.strokeRect(a+z*.19,b-z*.19,w,h)}hubs.forEach(([a,b],i)=>{x.strokeStyle='#42d7cf';x.lineWidth=2;x.strokeRect(a-22,b-22,44,44);x.fillStyle='#81eee4';x.font='11px system-ui';x.fillText('HUB 0'+(i+1),a-23,b-29)});agents.forEach(a=>{x.beginPath();a.trail.forEach((p,i)=>i?x.lineTo(...p):x.moveTo(...p));x.strokeStyle=a.bad?'#f87171':'#368b9f';x.lineWidth=1.5;x.stroke();x.fillStyle=a.bad?'#f87171':'#75f1f0';x.beginPath();x.arc(...a.p,4,0,Math.PI*2);x.fill();if(a.bad){x.strokeStyle='#f87171';x.beginPath();x.arc(...a.p,10,0,Math.PI*2);x.stroke()}});$('active').textContent=agents.length;$('complete').textContent=done;$('conflicts').textContent=hits}
-function frame(t){let dt=Math.min(.04,(t-last)/1000||0);last=t;if(!paused)for(let i=0;i<+$('s').value;i++)step(dt);draw();requestAnimationFrame(frame)}requestAnimationFrame(frame);
-</script></html>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ORBITS 001 | Urban Airspace Intelligence</title>
+<link rel="stylesheet" href="style.css">
+<script defer src="simulation.js"></script>
+<script defer src="renderer.js"></script>
+<script defer src="app.js"></script>
+</head>
+<body>
+<main>
+  <header class="masthead">
+    <div class="wordmark"><span class="orbit-mark" aria-hidden="true"></span> ORBITS <span class="series">/ 001</span></div>
+    <span class="version">V0.2 · CITY SIMULATOR</span>
+  </header>
+  <section class="intro">
+    <h1>Urban Airspace Intelligence</h1>
+    <p>Explore aircraft traffic between four hubs in a synthetic city.</p>
+  </section>
+  <div class="workspace">
+    <section class="viewport" aria-label="3D city view">
+      <canvas id="city" tabindex="0" aria-label="3D city. Use arrow keys to rotate and plus or minus to zoom.">
+        The 3D view requires Canvas support.
+      </canvas>
+      <div class="view-header">
+        <span class="view-tag"><span class="dot"></span> CITY VIEW</span>
+        <div class="camera-controls" aria-label="Camera controls">
+          <button id="orbit" aria-pressed="true">Orbit</button>
+          <button id="top" aria-pressed="false">Top</button>
+          <button id="zoom-out" aria-label="Zoom out">−</button>
+          <button id="zoom-in" aria-label="Zoom in">+</button>
+        </div>
+      </div>
+      <div class="view-footer">
+        <p class="legend" aria-label="Flight levels">
+          <span><i class="level-one"></i>150 m</span>
+          <span id="higher-levels" hidden><i class="level-two"></i>190 m</span>
+          <span id="highest-level" hidden><i class="level-three"></i>230 m</span>
+          <span><i class="conflict"></i>Separation &lt; 12 m</span>
+        </p>
+        <span class="hint">Drag to orbit · Scroll to zoom</span>
+      </div>
+    </section>
+
+    <aside aria-label="Simulation controls and metrics">
+      <section class="panel">
+        <div class="panel-title"><h2>Traffic</h2><output id="time" class="clock" aria-label="Simulation time">0.0 s</output></div>
+        <div class="field">
+          <div class="field-title"><label for="count">Aircraft</label><output id="count-value" for="count">20</output></div>
+          <input id="count" type="range" min="2" max="100" value="20">
+        </div>
+        <div class="field">
+          <div class="field-title"><label for="speed">Simulation speed</label><output id="speed-value" for="speed">1×</output></div>
+          <input id="speed" type="range" min="1" max="5" value="1">
+        </div>
+        <div class="field">
+          <label for="levels">Flight levels</label>
+          <select id="levels">
+            <option value="single">Single level</option>
+            <option value="layered">Three levels</option>
+          </select>
+        </div>
+        <label class="check"><input id="avoidance" type="checkbox" checked> Local separation</label>
+        <label class="check"><input id="trails" type="checkbox" checked> Flight trails</label>
+        <div class="actions"><button id="pause">Pause</button><button id="reset">Reset run</button></div>
+      </section>
+      <section class="panel metrics" aria-labelledby="telemetry-heading">
+        <h2 id="telemetry-heading">Run metrics</h2>
+        <dl>
+          <div><dt>Completed missions</dt><dd id="completed">0</dd></div>
+          <div><dt>Separation entries</dt><dd id="entries">0</dd></div>
+          <div><dt>Pairs currently too close</dt><dd id="pairs">0</dd></div>
+        </dl>
+        <p>Entries count each pair crossing into the 12 m threshold, including newly spawned aircraft.</p>
+      </section>
+    </aside>
+  </div>
+  <footer>Direct hub-to-hub routes · Constant altitude per mission · Fixed 30 Hz simulation</footer>
+</main>
+</body>
+</html>
